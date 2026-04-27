@@ -386,7 +386,13 @@ class SABRModelComponent(ModelComponent):
         - The output should be a dictionary mapping SABRParameters -> float
         """
         # TODO: implement
-        pass
+       
+        return {
+            SABRParameters.BETA: self.interpolator_[SABRParameters.BETA].interpolate(expiry, tenor),
+            SABRParameters.RHO: self.interpolator_[SABRParameters.RHO].interpolate(expiry, tenor),
+            SABRParameters.NU: self.interpolator_[SABRParameters.NU].interpolate(expiry, tenor),
+            SABRParameters.NV: self.interpolator_[SABRParameters.NV].interpolate(expiry, tenor),
+        }
     
     def get_sabr_parameter_gradient_wrt_state(
         self,
@@ -407,8 +413,25 @@ class SABRModelComponent(ModelComponent):
         - If accumulate=True, add to gradient_vector; otherwise overwrite it
         """
         # TODO: implement
-        pass
-            
-            
+        params = [
+            SABRParameters.NV,
+            SABRParameters.BETA,
+            SABRParameters.NU,
+            SABRParameters.RHO
+        ]
 
+        partials = []
+        for idx, p in enumerate(params):
+            scale = scalers[idx]
+            grad_val = self.interpolator_[p].gradient_wrt_ordinate(expiry, tenor)
+            partials.append(scale * grad_val)
+
+        sabr_grad = np.hstack(partials)
+
+        if accumulate:
+            gradient_vector += sabr_grad
+        else:
+            gradient_vector[:] = sabr_grad
+            
+            
 

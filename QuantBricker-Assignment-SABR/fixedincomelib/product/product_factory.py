@@ -396,14 +396,39 @@ class ProductFactory:
         # - values can be used as the strike
         # - use kwargs.get(...) for optional inputs
 
-        # strike = ...
-        # cap_or_floor = ...
-        # long_or_short = ...
-        # notional = ...
+        strike = kwargs.get("strike", 0.0)
+        cap_or_floor = kwargs.get("cap_or_floor", "cap")
+        long_or_short = kwargs.get("long_or_short", "long")
+        notional = kwargs.get("notional", 1e6)
 
         # TODO:
         # Construct and return ProductRFRCapFloor
-        pass
+
+        return ProductRFRCapFloor(
+            # Dates
+            effective_date=effective_date,
+            term_or_termination_date=termination_ttd,
+
+            # Product definition
+            on_index=data_convention.index_str,
+            cap_or_floor=CapOrFloor.from_string(cap_or_floor),
+            strike=strike,
+            notional=notional,
+            long_or_short=LongOrShort.from_string(long_or_short),
+
+            # Accrual
+            accrual_period=data_convention.acc_period,
+            accrual_basis=data_convention.acc_basis,
+
+            # Payment conventions
+            payment_offset=data_convention.payment_offset,
+            payment_business_day_convention=data_convention.business_day_convention,
+            payment_holiday_convention=data_convention.holiday_convention,
+
+            # General conventions
+            business_day_convention=data_convention.business_day_convention,
+            holiday_convention=data_convention.holiday_convention
+        )
 
 
     ### utilities

@@ -280,7 +280,21 @@ class ProductRFRCapFloor(Product):
         # Build one ProductRFRCapletFloorlet for each accrual period in the schedule,
         # and append it to self.caplets_.
         for _, row in schedule.iterrows():
-            pass
+           
+            self.caplets_.append(
+                ProductRFRCapletFloorlet(
+                    effective_date=Date(row["StartDate"]),
+                    expiry_offset="0D",
+                    term_or_termination_date=TermOrTerminationDate(row["EndDate"]),
+                    payment_date=Date(row["PaymentDate"]),
+                    on_index=self.on_index_str_,
+                    strike=self.strike_,
+                    cap_or_floor=self.cap_or_floor_,
+                    notional=self.notional_,
+                    accrual_basis=self.accrual_basis_,
+                    long_or_short=self.long_or_short_
+                )
+            )
         
         if len(self.caplets_) > 0:
             self.last_date_ = self.caplets_[-1].payment_date

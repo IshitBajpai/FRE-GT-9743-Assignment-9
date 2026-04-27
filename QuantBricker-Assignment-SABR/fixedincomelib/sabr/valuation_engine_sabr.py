@@ -270,10 +270,109 @@ class ValuationEngineRFRCapletFloorlet(ValuationEngineProduct):
         report.set_cash(self.currency_, self.cash_)
         return report
 
+
+class ValuationEngineRFRCapFloor(ValuationEngineProduct):
+    def __init__(self, model: SABRModel, valuation_parameters_collection: ValuationParametersCollection, product: ProductRFRCapFloor, request: ValuationRequest,):
+        super().__init__(model, valuation_parameters_collection, product, request)
+        
+        self.currency_ = product.currency
+        self.effective_date_ = product.effective_date_
+        self.termination_date_ = product.termination_date # term or termination date
+        self.sign_ = 1.0 if product.long_or_short == LongOrShort.LONG else -1.0
+        self.notional_ = product.notional
+        self.strike_ = product.strike
+        self.overnight_index_ = product.on_index
+        self.cap_or_floor_ = product.cap_or_floor
+        self.caplets_ = product.caplets_
+
+        self.val_engines = [ValuationEngineRFRCapletFloorlet(model, valuation_parameters_collection, caplet, request) for caplet in self.caplets_]
     
+    @classmethod
+    def val_engine_type(cls) -> str:
+        return cls.__name__
+
+    def calculate_value(self):
+        self.value_ = 0.0
+        self.cash_ = 0.0
+        self.option_value_ = 0.0
+        self.sabr_result_ = {}
+
+        for eng in self.val_engines:
+            eng.calculate_value()
+
+            self.value_ += eng.value_
+            self.cash_ += eng.cash_
+            self.option_value_ += eng.option_value_
+
+            key = f"{eng.expiry_date_.ISO()} x {eng.pay_date_.ISO()}"
+            self.sabr_result_[key] = eng.sabr_result_
+
+    def calculate_first_order_risk(self, gradient=None, scaler=1.0, accumulate=False):
+        total_risk = []
+        self.model_.resize_gradient(total_risk)
+
+        for idx in range(len(total_risk)):
+            total_risk[idx] = 0.0
+
+        for engine in self.val_engines:
+            engine_risk = []
+            engine.calculate_first_order_risk(
+                gradient=engine_risk,
+                scaler=scaler,
+                accumulate=False
+            )
+
+            for idx in range(len(total_risk)):
+                total_risk[idx] += engine_risk[idx]
+
+        if gradient is None:
+            gradient = []
+
+        self.model_.resize_gradient(gradient)
+
+        if accumulate:
+            for idx, risk_value in enumerate(total_risk):
+                gradient[idx] += risk_value
+        else:
+            gradient[:] = total_risk
+
+        self.first_order_risk_ = gradient
+
+    
+    def create_cash_flows_report(self) -> CashflowsReport:
+        this_cf = CashflowsReport()
+        for i, engine in enumerate(self.val_engines):
+            this_cf.add_row(
+                i,
+                engine.product_._product_type,
+                engine.val_engine_type(),
+                engine.notional_,
+                engine.sign_,
+                engine.pay_date_,
+                engine.value_ / engine.df_ if engine.df_ != 0.0 else 0.0,
+                engine.value_,
+                engine.df_,
+                fixing_date=engine.expiry_date_,
+                start_date=engine.effective_date_,
+                end_date=engine.termination_date_,
+                accrued=engine.accrual_,
+                index_or_fixed=engine.overnight_index_.name(),
+                index_value=engine.forward_,
+            )
+            
+        return this_cf
+
+    def get_value_and_cash(self) -> PVCashReport:
+        report = PVCashReport(self.currency_)
+        report.set_pv(self.currency_, self.value_)
+        report.set_cash(self.currency_, self.cash_)
+        return report
+
+
 
 _SABR_ENGINE_MAP = {
     ProductRFRCapletFloorlet._product_type:     ValuationEngineRFRCapletFloorlet,
+    ProductRFRCapFloor._product_type:           ValuationEngineRFRCapFloor,
 }
 
 for prod_type, eng_cls in _SABR_ENGINE_MAP.items():
